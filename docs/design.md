@@ -172,7 +172,7 @@ A business repo (such as `goblin-helper`) in a tag pipeline:
 
 ```
 git submodule update --init
-npx harness-pack@0.2.0 build --config pack.yaml --version "$CI_COMMIT_TAG"
+npx @cohirer/harness-pack@0.2.0 build --config pack.yaml --version "$CI_COMMIT_TAG"
 # collects the release views produced by the bundle's build steps → applies envelopes
 # → dist/workbuddy/, dist/claude-code/, dist/codex/, dist/release.json
 ```

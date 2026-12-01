@@ -23,9 +23,9 @@ only performs the harness-specific mechanics (envelope layout, manifest
 placement, MCP declaration, release hashing).
 
 ```sh
-npx harness-pack@0.2.0 build       --config pack.yaml --version 1.2.3
-npx harness-pack@0.2.0 install-dev --config pack.yaml --target workbuddy
-npx harness-pack@0.2.0 lint        --config pack.yaml
+npx @cohirer/harness-pack@0.2.0 build       --config pack.yaml --version 1.2.3
+npx @cohirer/harness-pack@0.2.0 install-dev --config pack.yaml --target workbuddy
+npx @cohirer/harness-pack@0.2.0 lint        --config pack.yaml
 ```
 
 Pin the exact version in build scripts (as above) so a release can be
