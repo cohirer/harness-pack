@@ -56,3 +56,12 @@ targets:
       # Per-target servers field-merge over the bundle-level ones by name.
       extra:
         command: extra-mcp
+  doubao:
+    preset: doubao
+    manifest: templates/doubao-plugin.json
+    # Per-target entries: a platform-namespace directory only this target ships.
+    include:
+      - com.doubao
+    skillDisplay:
+      demo-skill:
+        displayName: Demo Skill

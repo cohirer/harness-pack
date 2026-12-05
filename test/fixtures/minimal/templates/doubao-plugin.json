@@ -1,0 +1,17 @@
+{
+  "name": "{{name}}",
+  "version": "{{version}}",
+  "description": "Demo bundle for harness-pack tests",
+  "extensions": {
+    "com.doubao": {
+      "displayName": "{{display.displayName}}",
+      "displayDescription": "{{display.displayDescription}}",
+      "mcpServers": {
+        "demo": {
+          "displayName": { "en": "Demo Tool", "zh": "演示工具" },
+          "displayDescription": { "en": "Demo MCP server", "zh": "演示 MCP 服务" }
+        }
+      }
+    }
+  }
+}

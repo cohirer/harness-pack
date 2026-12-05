@@ -128,9 +128,17 @@ decides); deleting the dev copy falls back to the market.
 | preset | manifest | skills | agents | MCP |
 |---|---|---|---|---|
 | `workbuddy` | `.codebuddy-plugin/plugin.json` | `skills/` | `agents/` | root `.mcp.json` (`{{root}}` = `.`), with the manifest pointing at it via `dependencies.mcpServers: "./.mcp.json"` — the open-platform documented form; the expert dependency service reads services in the order dependencies → top-level `mcpServers` → root file, and resolves `./` args against the declaring file's directory (the plugin root) |
+| `doubao` | `plugin.json` (root; the Doubao standard-protocol manifest, display block authored in the bundle's template under `extensions["com.doubao"]`) | `skills/` | `agents/` | root `mcp.json` (`{{root}}` = `.`); servers default to `type: stdio` and are declared as `npx -y <public npm package>` — the client's MCP helper runs stdio servers inside a sandbox whose cwd is a sandbox env dir, so package-relative launchers are unreachable and the launch command must resolve from the sandbox PATH (which carries node/npx) |
 | `claude-code` | `.claude-plugin/plugin.json` | `skills/` | `agents/` | `.mcp.json` (`{mcpServers: ...}`, `{{root}}` = `${CLAUDE_PLUGIN_ROOT}`) |
 | `codex` | `plugin.json` (root, Agent Plugins 1.0 portable core) | `skills/` | `agents/` | `mcp.json` (`$schema` + `{mcpServers: ...}`, `{{root}}` = `.`) |
 
+- The Doubao platform lists each skill in its own UI and requires per-skill
+  display copy (`metadata.display_name` / `display_description` in the shipped
+  SKILL.md frontmatter). Presets with `skillDisplay` inject it at emit time:
+  a per-target override map wins, then existing frontmatter metadata, then the
+  skill id and description. The manifest template renders the plugin display
+  block via the usual `{{display.*}}` tokens; the icon is a 512×512
+  PNG/JPG under `./`.
 - The `codex` artifact can also serve as a cross-harness portable core: Codex
   also reads Claude-format marketplaces. Codex does not expand
   `${PLUGIN_ROOT}` in MCP configs, so the preset adds `type: stdio` to every
@@ -141,7 +149,10 @@ decides); deleting the dev copy falls back to the market.
   `${CLAUDE_PLUGIN_ROOT}`; WorkBuddy's **expert** dependency service resolves
   `./`-prefixed args against the install directory; Codex uses a relative
   `cwd`. `${CODEBUDDY_PLUGIN_ROOT}` belongs to the app's built-in plugin
-  loader, not the expert publishing channel.
+  loader, not the expert publishing channel. Doubao has no plugin-root
+  reference in the stdio launch environment, so its servers must be
+  self-locating (an npm package resolves its own files; `npx` is provided by
+  the sandbox base).
 - Target names are decoupled from presets: the same preset can be declared
   multiple times (for example two variants with different manifest templates
   and `outDir`s).
@@ -172,9 +183,9 @@ A business repo (such as `goblin-helper`) in a tag pipeline:
 
 ```
 git submodule update --init
-npx @cohirer/harness-pack@0.2.0 build --config pack.yaml --version "$CI_COMMIT_TAG"
+npx @cohirer/harness-pack@0.3.0 build --config pack.yaml --version "$CI_COMMIT_TAG"
 # collects the release views produced by the bundle's build steps → applies envelopes
-# → dist/workbuddy/, dist/claude-code/, dist/codex/, dist/release.json
+# → dist/workbuddy/, dist/claude-code/, dist/codex/, dist/doubao/, dist/release.json
 ```
 
 The distribution repo stores only a small pin file (version plus the sha256 of
@@ -210,3 +221,5 @@ layout and are decoupled from the packer.
 | Canonicalize MCP connector-card metadata; presets render it into their envelopes | Connector-card copy (name, description, icon, auth) is content, while `x-workbuddy` is platform-specific; bundles do not write harness-private keys, the same division as `{{root}}` |
 | Build is a command list | Packaging knowledge (variants, naming, keys, formats) belongs to the content repo; the generic tool only runs commands |
 | Build before lint | The shipping target is the release view; when `lint` points at source directories there is a fast path that needs no build toolchain |
+| Doubao stdio servers are declared as `npx -y <public npm package>` | The client's stdio launch environment has no plugin-root reference (cwd is a sandbox env dir) and cannot expand env vars, so only a self-locating command on the sandbox PATH can launch; npm packages are the platform's sanctioned local-tool distribution, and npx is provided by the sandbox base |
+| Doubao personal dev deploys sync through `dbx` with a binding + sync-baseline cache, then invalidate the client's workspace install view | Personal plugins are account syncs (no disk install path); the client does not watch the platform for new versions and only re-downloads when its materialized install view is missing |

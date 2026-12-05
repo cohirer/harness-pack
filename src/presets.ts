@@ -4,7 +4,7 @@
 // installers live in src/dev-install.ts, keyed by preset). Everything else
 // about a target's content comes from the bundle's own templates and config.
 
-export type PresetName = 'claude-code' | 'codex' | 'workbuddy';
+export type PresetName = 'claude-code' | 'codex' | 'workbuddy' | 'doubao';
 
 export interface McpPlacement {
   mode: 'embed' | 'file';
@@ -30,6 +30,10 @@ export interface Preset {
   skillsDir: string;
   agentsDir: string;
   mcp: McpPlacement;
+  // The platform lists each skill in its own UI: the platform-specific
+  // frontmatter metadata keys for per-skill display copy, injected at emit
+  // time when missing.
+  skillDisplay?: { nameKey: string; descriptionKey: string };
 }
 
 export const PRESETS: Record<PresetName, Preset> = {
@@ -73,5 +77,20 @@ export const PRESETS: Record<PresetName, Preset> = {
     skillsDir: 'skills',
     agentsDir: 'agents',
     mcp: { mode: 'file', dest: '.mcp.json', root: '.', metaKey: 'x-workbuddy' },
+  },
+  // Doubao standard-protocol plugin: root manifest with the platform's
+  // display block under extensions["com.doubao"] (authored in the bundle's
+  // manifest template), skills/ unchanged, and a root mcp.json. The spec
+  // documents remote-only transports, but upload validation and the Doubao
+  // Work client both accept and run stdio servers; store review may still
+  // demand HTTPS. There is no local agents concept; agents entries still
+  // copy (platforms ignore undeclared directories) but nothing references
+  // them.
+  doubao: {
+    manifestDest: 'plugin.json',
+    skillsDir: 'skills',
+    agentsDir: 'agents',
+    mcp: { mode: 'file', dest: 'mcp.json', root: '.', serverDefaults: { type: 'stdio' } },
+    skillDisplay: { nameKey: 'display_name', descriptionKey: 'display_description' },
   },
 };

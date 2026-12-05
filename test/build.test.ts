@@ -5,9 +5,9 @@ import { runBuild } from '../src/pipeline.js';
 import { build, tempDir } from './helpers.js';
 
 describe('build', () => {
-  it('emits all three presets with built artifacts and rewrites', () => {
+  it('emits all presets with built artifacts and rewrites', () => {
     const result = build();
-    expect(result.targets.map((t) => t.key)).toEqual(['claude-code', 'codex', 'workbuddy']);
+    expect(result.targets.map((t) => t.key)).toEqual(['claude-code', 'codex', 'workbuddy', 'doubao']);
 
     const claude = result.targets[0].outDir;
     const manifest = JSON.parse(readFileSync(path.join(claude, '.claude-plugin/plugin.json'), 'utf8'));
@@ -105,6 +105,38 @@ describe('build', () => {
     });
   });
 
+  it('emits a doubao plugin: root manifest, display injection, stdio mcp.json, per-target include', () => {
+    const result = build({ targets: ['doubao'] });
+    const dir = result.targets[0].outDir;
+    const manifest = JSON.parse(readFileSync(path.join(dir, 'plugin.json'), 'utf8'));
+    expect(manifest).toMatchObject({
+      name: 'demo-bundle',
+      version: '0.0.0',
+      extensions: { 'com.doubao': { displayName: { en: 'Demo', zh: '演示' } } },
+    });
+    // stdio is the doubao default (see presets.ts); {{root}} renders to the
+    // plugin-root relative form.
+    expect(JSON.parse(readFileSync(path.join(dir, 'mcp.json'), 'utf8'))).toEqual({
+      mcpServers: {
+        demo: {
+          type: 'stdio',
+          command: 'node',
+          args: ['./bin/demo-mcp.mjs'],
+          env: { DEMO_HOME: '.' },
+        },
+      },
+    });
+    // Per-target include ships entries no other target gets.
+    expect(readFileSync(path.join(dir, 'com.doubao/marker.txt'), 'utf8')).toContain('doubao-only');
+    // skillDisplay override lands in the shipped SKILL.md frontmatter; the
+    // display description falls back to the frontmatter description.
+    const skill = readFileSync(path.join(dir, 'skills/demo-skill/SKILL.md'), 'utf8');
+    expect(skill).toMatch(/^---\n[\s\S]*display_name: Demo Skill[\s\S]*display_description: A minimal skill used by harness-pack tests\.[\s\S]*---\n/);
+    // Bundle-level entries still copy; undeclared platforms ignore the extras.
+    expect(existsSync(path.join(dir, 'agents/demo.md'))).toBe(true);
+    expect(existsSync(path.join(dir, 'skills/demo-skill/plugins/demo.goblin'))).toBe(true);
+  });
+
   it('records sha256 hashes for every artifact file', () => {
     const result = build({ version: '9.9.9' });
     const release = JSON.parse(readFileSync(result.releasePath, 'utf8'));
@@ -156,7 +188,10 @@ describe('display layer', () => {
     const result = build({ targets: ['workbuddy'] }, (root) => {
       writeFileSync(path.join(root, 'avatars/expert-wb.png'), readFileSync(path.join(root, 'avatars/expert.png')));
       const text = readFileSync(path.join(root, 'pack.yaml'), 'utf8');
-      writeFileSync(path.join(root, 'pack.yaml'), `${text}    display:\n      avatar: avatars/expert-wb.png\n`);
+      writeFileSync(path.join(root, 'pack.yaml'), text.replace(
+        'manifest: templates/workbuddy-plugin.json',
+        'manifest: templates/workbuddy-plugin.json\n    display:\n      avatar: avatars/expert-wb.png',
+      ));
     });
     const manifest = JSON.parse(readFileSync(path.join(result.targets[0].outDir, '.codebuddy-plugin/plugin.json'), 'utf8'));
     expect(manifest.avatar).toBe('avatars/expert-wb.png');

@@ -8,6 +8,18 @@ import type { LintIssue } from './types.js';
 // Harness-specific frontmatter extensions are intentionally not validated.
 const NAME_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
+// The SKILL.md frontmatter grammar, shared with emit-time frontmatter
+// rewriting (pipeline.ts injectSkillDisplay).
+export function parseFrontmatter(text: string): { front: Record<string, unknown>; body: string } | { error: string } {
+  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text);
+  if (!match) return { error: 'SKILL.md has no YAML frontmatter' };
+  try {
+    return { front: (parse(match[1]) ?? {}) as Record<string, unknown>, body: text.slice(match[0].length) };
+  } catch (e) {
+    return { error: `frontmatter is not valid YAML: ${e instanceof Error ? e.message : e}` };
+  }
+}
+
 export function lintSkill(skillDir: string): LintIssue[] {
   const label = path.basename(skillDir);
   const issues: LintIssue[] = [];
@@ -18,19 +30,12 @@ export function lintSkill(skillDir: string): LintIssue[] {
     add('error', 'SKILL.md is missing');
     return issues;
   }
-  const text = readFileSync(skillFile, 'utf8');
-  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text);
-  if (!match) {
-    add('error', 'SKILL.md has no YAML frontmatter');
+  const parsed = parseFrontmatter(readFileSync(skillFile, 'utf8'));
+  if ('error' in parsed) {
+    add('error', parsed.error);
     return issues;
   }
-  let front: Record<string, unknown>;
-  try {
-    front = (parse(match[1]) ?? {}) as Record<string, unknown>;
-  } catch (e) {
-    add('error', `frontmatter is not valid YAML: ${e instanceof Error ? e.message : e}`);
-    return issues;
-  }
+  const { front, body } = parsed;
 
   const name = front.name;
   if (typeof name !== 'string' || !name) {
@@ -54,7 +59,6 @@ export function lintSkill(skillDir: string): LintIssue[] {
     }
   }
 
-  const body = text.slice(match[0].length);
   if (body.split('\n').length > 500) {
     add('warning', 'SKILL.md body exceeds 500 lines; move detail into references/');
   }

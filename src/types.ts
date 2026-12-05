@@ -60,6 +60,13 @@ export interface TargetConfig {
   mcp?: Record<string, McpServer>;
   // Whole-key overrides over the canonical display layer.
   display?: Partial<DisplayConfig>;
+  // Extra root entries (files or directories) shipped only by this target,
+  // e.g. a platform-namespace directory (com.doubao/).
+  include?: string[];
+  // Per-skill display copy for presets whose platform lists skills in its own
+  // UI (skillDisplay): injected into each shipped SKILL.md frontmatter as
+  // metadata.display_name / display_description when not already present.
+  skillDisplay?: Record<string, { displayName?: string; displayDescription?: string }>;
   // Override the default 'dist/<target>' output directory.
   outDir?: string;
 }

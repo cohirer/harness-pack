@@ -4,8 +4,9 @@ One agent bundle in, per-harness release artifacts out.
 
 <img width="896" height="222" src="https://github.com/user-attachments/assets/de199dc5-1ff6-4f03-8820-16bd2d2a4900" />
 
-**Status:** WorkBuddy is the only supported target today. The `claude-code` and
-`codex` presets are experimental and not part of the supported surface.
+**Status:** `workbuddy` and `doubao` are the supported targets today. The
+`claude-code` and `codex` presets exist and build, but are not yet part of the
+supported surface.
 
 A *bundle* is a source tree holding Agent Skills (`skills/<name>/SKILL.md` plus
 whatever files they reference), agent persona files, and an MCP wiring
@@ -23,9 +24,9 @@ only performs the harness-specific mechanics (envelope layout, manifest
 placement, MCP declaration, release hashing).
 
 ```sh
-npx @cohirer/harness-pack@0.2.0 build       --config pack.yaml --version 1.2.3
-npx @cohirer/harness-pack@0.2.0 install-dev --config pack.yaml --target workbuddy
-npx @cohirer/harness-pack@0.2.0 lint        --config pack.yaml
+npx @cohirer/harness-pack@0.3.0 build       --config pack.yaml --version 1.2.3
+npx @cohirer/harness-pack@0.3.0 install-dev --config pack.yaml --target workbuddy
+npx @cohirer/harness-pack@0.3.0 lint        --config pack.yaml
 ```
 
 Pin the exact version in build scripts (as above) so a release can be
@@ -34,11 +35,12 @@ reproduced; a floating tag would let the packer change under a fixed bundle.
 Targets are selected by preset; each target in the config picks one and
 supplies its own manifest template:
 
-| preset | artifact layout | MCP declaration |
-|---|---|---|
-| `workbuddy` | `.codebuddy-plugin/plugin.json`, `skills/`, `agents/` | root `.mcp.json`, `{{root}}` = `.`; the manifest points at it via `dependencies.mcpServers: "./.mcp.json"` (the open-platform documented form; keep that line in the template) |
-| `claude-code` | `.claude-plugin/plugin.json`, `skills/`, `agents/` | `.mcp.json`, `{{root}}` = `${CLAUDE_PLUGIN_ROOT}` |
-| `codex` | `plugin.json` (Agent Plugins 1.0), `skills/`, `agents/` | `mcp.json` (`$schema`, `type: stdio`, `cwd: "./"`), `{{root}}` = `.` |
+| preset | status | artifact layout | MCP declaration |
+|---|---|---|---|
+| `workbuddy` | supported | `.codebuddy-plugin/plugin.json`, `skills/`, `agents/` | root `.mcp.json`, `{{root}}` = `.`; the manifest points at it via `dependencies.mcpServers: "./.mcp.json"` (the open-platform documented form; keep that line in the template) |
+| `doubao` | supported | `plugin.json` (Doubao standard-protocol plugin), `skills/`, `agents/` | root `mcp.json`, `{{root}}` = `.`; stdio servers are declared as `npx -y <public npm package>` (the shape store plugins ship with); per-skill display copy is injected into each shipped `SKILL.md` |
+| `claude-code` | experimental | `.claude-plugin/plugin.json`, `skills/`, `agents/` | `.mcp.json`, `{{root}}` = `${CLAUDE_PLUGIN_ROOT}` |
+| `codex` | experimental | `plugin.json` (Agent Plugins 1.0), `skills/`, `agents/` | `mcp.json` (`$schema`, `type: stdio`, `cwd: "./"`), `{{root}}` = `.` |
 
 ## Config
 
@@ -127,6 +129,7 @@ targets:
   | preset | behavior |
   |---|---|
   | `workbuddy` | install into the local `my-experts` marketplace (`WORKBUDDY_HOME` or `~/.workbuddy`): replace `plugins/my-experts/plugins/<name>/`, upsert the marketplace entry, drop the app's plugin cache, patch `avatarUrl` onto the installed manifest; summon it straight from the expert picker (the app rescans the marketplace on demand) |
+  | `doubao` | sync to the Doubao account via the `dbx` CLI (installed once via `npm i -g @doubao-dev/cli@rc`, logged in via `dbx auth login`): `dbx upload` saves a formal personal version, with a conflict guard that resolves in favor of the local tree; the platform-issued binding and sync baseline are cached beside the artifact; the client's workspace install view is then invalidated so the next client session re-downloads this version. Personal-domain plugins are searchable and connectable from the account's clients immediately |
   | `claude-code` | load in place — print `claude --plugin-dir <dist dir>`; edits are picked up by `/reload-plugins`, nothing to install |
   | `codex` | print the documented loop (cache-copy install via a local marketplace; skills iterate in place via `~/.agents/skills`) |
 

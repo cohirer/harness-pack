@@ -2,11 +2,12 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { parse, stringify } from 'yaml';
 import type { BuildOptions, LintIssue, McpServer, PackConfig, ReleaseManifest, TargetConfig } from './types.js';
 import { loadConfig, resolveConfig, isRecord, type ResolvedConfig } from './config.js';
-import { lintManifest, lintPackageTree } from './manifest-lint.js';
+import { lintManifest, lintPackageTree, shippedDocs } from './manifest-lint.js';
 import { PRESETS, type Preset, type PresetName } from './presets.js';
-import { lintSkills } from './lint.js';
+import { lintSkills, parseFrontmatter } from './lint.js';
 
 const PKG_VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
 
@@ -35,18 +36,20 @@ interface Entry {
   category: Category;
 }
 
+function resolveEntry(root: string, rel: string, category: Category): Entry {
+  const src = path.join(root, rel);
+  if (!existsSync(src)) throw new Error(`missing bundle entry: ${rel}`);
+  return { src, name: path.basename(rel), category };
+}
+
 // Resolve every configured entry once; targets copy straight from these
-// sources (release views are already the ship-only tree).
+// sources (release views are already the ship-only tree). Per-target include
+// entries resolve separately in emitTarget.
 function resolveEntries(root: string, cfg: PackConfig): Entry[] {
-  const entry = (category: Category) => (rel: string): Entry => {
-    const src = path.join(root, rel);
-    if (!existsSync(src)) throw new Error(`missing bundle entry: ${rel}`);
-    return { src, name: path.basename(rel), category };
-  };
   return [
-    ...cfg.skills.map(entry('skills')),
-    ...(cfg.agents ?? []).map(entry('agents')),
-    ...(cfg.include ?? []).map(entry('include')),
+    ...cfg.skills.map((rel) => resolveEntry(root, rel, 'skills')),
+    ...(cfg.agents ?? []).map((rel) => resolveEntry(root, rel, 'agents')),
+    ...(cfg.include ?? []).map((rel) => resolveEntry(root, rel, 'include')),
   ];
 }
 
@@ -91,6 +94,36 @@ function renderMcpServers(servers: Record<string, McpServer>, preset: Preset): R
     if (preset.mcp.metaKey && Object.keys(meta).length > 0) def[preset.mcp.metaKey] = render(meta);
     return [name, def];
   }));
+}
+
+// Platforms that list each skill in their own UI (preset.skillDisplay)
+// require per-skill display copy in the shipped SKILL.md frontmatter.
+// Target overrides win, then existing frontmatter metadata (shipped
+// untouched), then the skill id / description as fallbacks.
+function injectSkillDisplay(outDir: string, preset: Preset, overrides: TargetConfig['skillDisplay']): void {
+  if (!preset.skillDisplay) return;
+  const spec = preset.skillDisplay;
+  const displayString = (value: unknown, max: number): string | undefined => {
+    if (typeof value !== 'string' || !value.trim()) return undefined;
+    return value.length > max ? value.slice(0, max) : value;
+  };
+  for (const { file, base } of shippedDocs(outDir, preset)) {
+    const text = readFileSync(file, 'utf8');
+    const parsed = parseFrontmatter(text);
+    if ('error' in parsed) continue; // missing/invalid frontmatter is flagged by the skill lint
+    const { front, body } = parsed;
+    const meta = isRecord(front.metadata) ? { ...front.metadata } : {};
+    if (typeof meta[spec.nameKey] === 'string' && typeof meta[spec.descriptionKey] === 'string') continue;
+    const override = overrides?.[path.basename(base)];
+    const displayName = displayString(override?.displayName, 128) ?? displayString(meta[spec.nameKey], 128) ?? path.basename(base);
+    const displayDescription = displayString(override?.displayDescription, 1024)
+      ?? displayString(meta[spec.descriptionKey], 1024) ?? displayString(front.description, 1024);
+    if (!displayDescription) continue;
+    meta[spec.nameKey] = displayName;
+    meta[spec.descriptionKey] = displayDescription;
+    const yamlText = stringify({ ...front, metadata: meta }, { lineWidth: 0 });
+    writeFileSync(file, `---\n${yamlText}---\n${body}`);
+  }
 }
 
 // Manifest tokens: {{name}}, {{version}} and dotted {{display.*}} paths into
@@ -161,11 +194,13 @@ function emitTarget(
   rmSync(outDir, { recursive: true, force: true });
   mkdirSync(outDir, { recursive: true });
 
-  for (const entry of entries) {
+  const targetEntries = [...entries, ...(target.include ?? []).map((rel) => resolveEntry(root, rel, 'include'))];
+  for (const entry of targetEntries) {
     const sub = entry.category === 'skills' ? preset.skillsDir : entry.category === 'agents' ? preset.agentsDir : '';
     mkdirSync(path.join(outDir, sub), { recursive: true });
     cpSync(entry.src, path.join(outDir, sub, entry.name), { recursive: true });
   }
+  injectSkillDisplay(outDir, preset, target.skillDisplay);
 
   // Field merge: an override replaces only the fields it sets.
   const servers: Record<string, McpServer> = { ...cfg.mcp };
@@ -184,7 +219,7 @@ function emitTarget(
     writeFileSync(path.join(outDir, preset.mcp.dest), `${JSON.stringify(file, null, 2)}\n`);
   }
   const mcpRef = mcp && preset.mcp.mode === 'file' ? `./${preset.mcp.dest}` : undefined;
-  const issues = [...lintManifest(manifest, target.preset, outDir, mcpRef), ...lintPackageTree(outDir, preset)]
+  const issues = [...lintManifest(manifest, target.preset, outDir, mcpRef, mcp && Object.keys(mcp)), ...lintPackageTree(outDir, preset)]
     .map((i) => ({ skill: `targets.${key}`, ...i }));
   return { outDir, issues };
 }
